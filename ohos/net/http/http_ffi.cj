@@ -58,9 +58,12 @@ foreign {
     func FFiOHOSNetHttpFreeCString(p: CString): Unit
 
     func FFiOHOSNetHttpFreeCArrString(arr: CArrString): Unit
-    
+
     func FFiOHOSNetHttpFreeCArrUI8(arr: CArrUI8): Unit
 }
+
+// securec memset_s: the wipe cannot be optimized away, unlike libc memset
+foreign func memset_s(dest: CPointer<UInt8>, destsz: UIntNative, value: Int32, count: UIntNative): Int32
 
 @C
 struct CArrMultiFormData {
@@ -370,6 +373,12 @@ struct CClientCert {
             LibC.free(certPath)
             LibC.free(keyPath)
             LibC.free(certType)
+            // Zero the sensitive key password before free (CWE-226)
+            let passChars = keyPassword.getChars()
+            if (!passChars.isNull()) {
+                let passLen = UIntNative(keyPassword.size()) + 1
+                memset_s(passChars, passLen, 0, passLen)
+            }
             LibC.free(keyPassword)
         }
     }
